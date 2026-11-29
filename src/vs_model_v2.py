@@ -12,7 +12,7 @@ import time
 
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import GroupKFold
+from sklearn.model_selection import GroupKFold, GroupShuffleSplit
 
 from common import (
     META,
@@ -171,6 +171,20 @@ def cross_validate_v2(
             f"persistence={rows[-1]['persistence_mae']:.3f}  model={rows[-1]['model_mae']:.3f}"
         )
     return pd.DataFrame(rows)
+
+
+# %%
+def fit_group_early_stopping(X: pd.DataFrame, y: pd.Series, groups: pd.Series):
+    # Overlapping windows make a random validation split leaky; hold out whole subjects instead.
+    tr, va = next(
+        GroupShuffleSplit(n_splits=1, test_size=0.1, random_state=0).split(
+            X, groups=groups
+        )
+    )
+    model = make_model()
+    model.set_params(max_iter=2000)
+    model.fit(X.iloc[tr], y.iloc[tr], X_val=X.iloc[va], y_val=y.iloc[va])
+    return model
 
 
 # %%
