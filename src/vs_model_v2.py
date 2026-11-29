@@ -22,7 +22,6 @@ from common import (
     TEST_INPUT,
     TRAIN_INPUT,
     TRAIN_TARGET,
-    parse_submission_id,
 )
 from vs_model_v1 import N_SPLITS, build_features, make_model
 
@@ -153,8 +152,11 @@ def cross_validate_v2(
             valid_subjects = set(orig_groups.iloc[valid_idx])
             # Drop every augmented window of a validation subject, or its future would leak in.
             train_mask = ~groups_h.isin(valid_subjects)
-            model = make_model()
-            model.fit(aug_h[train_mask], (y_aug - aug_h["MBP_last"])[train_mask])
+            model = fit_group_early_stopping(
+                aug_h[train_mask],
+                (y_aug - aug_h["MBP_last"])[train_mask],
+                groups_h[train_mask],
+            )
             valid = orig_features.iloc[valid_idx]
             oof.iloc[valid_idx] = base_orig.iloc[valid_idx] + model.predict(valid)
 
@@ -248,8 +250,9 @@ def main() -> None:
     for h in horizons:
         y = aug_target.query("horizon == @h").set_index("sample_id")["value"]
         x = aug_features.loc[aug_features.index.intersection(y.index)]
-        model = make_model()
-        model.fit(x, y.reindex(x.index) - x["MBP_last"])
+        model = fit_group_early_stopping(
+            x, y.reindex(x.index) - x["MBP_last"], aug_groups.reindex(x.index)
+        )
         preds.append(
             pd.DataFrame(
                 {
